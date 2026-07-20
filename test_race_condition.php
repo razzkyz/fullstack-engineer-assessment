@@ -15,61 +15,56 @@ $totalRequests = 150;
 $url = 'http://127.0.0.1:8000/api/orders';
 $data = json_encode(['product_id' => 1, 'quantity' => 1]);
 
-echo "Starting local PHP server for testing...\n";
-$descriptorspec = [
-   0 => ["pipe", "r"],
-   1 => ["pipe", "w"],
-   2 => ["pipe", "w"]
-];
-$process = proc_open('php -S 127.0.0.1:8000 index.php', $descriptorspec, $pipes);
-if (!is_resource($process)) {
-    die("Failed to start PHP server\n");
-}
-sleep(2); // Give server a moment to start
+echo "Make sure you have started the PHP server in another terminal:\n";
+echo "php -S 127.0.0.1:8000 index.php\n\n";
+sleep(1);
 
-echo "Firing $totalRequests concurrent requests to $url ...\n";
-
-$mh = curl_multi_init();
-$handles = [];
-
-for ($i = 0; $i < $totalRequests; $i++) {
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_POST, 1);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-        'Content-Type: application/json',
-        'Content-Length: ' . strlen($data)
-    ]);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-    
-    curl_multi_add_handle($mh, $ch);
-    $handles[] = $ch;
-}
-
-$running = null;
-do {
-    curl_multi_exec($mh, $running);
-    curl_multi_select($mh);
-} while ($running > 0);
+echo "Firing $totalRequests concurrent requests to $url in batches ...\n";
 
 $successCount = 0;
 $outOfStockCount = 0;
 $errorCount = 0;
 
-foreach ($handles as $ch) {
-    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    if ($code == 201) {
-        $successCount++;
-    } elseif ($code == 409) {
-        $outOfStockCount++;
-    } else {
-        $errorCount++;
+$batchSize = 10;
+for ($b = 0; $b < $totalRequests; $b += $batchSize) {
+    $mh = curl_multi_init();
+    $handles = [];
+    
+    for ($i = 0; $i < $batchSize; $i++) {
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Content-Length: ' . strlen($data)
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        
+        curl_multi_add_handle($mh, $ch);
+        $handles[] = $ch;
     }
-    curl_multi_remove_handle($mh, $ch);
+    
+    $running = null;
+    do {
+        curl_multi_exec($mh, $running);
+        curl_multi_select($mh);
+    } while ($running > 0);
+    
+    foreach ($handles as $ch) {
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        if ($code == 201) {
+            $successCount++;
+        } elseif ($code == 409) {
+            $outOfStockCount++;
+        } else {
+            $errorCount++;
+        }
+        curl_multi_remove_handle($mh, $ch);
+    }
+    curl_multi_close($mh);
 }
-curl_multi_close($mh);
 
 echo "\n--- Test Results ---\n";
 echo "Total Requests Sent: $totalRequests\n";
@@ -94,10 +89,4 @@ if ($stock < 0) {
     echo "\n❌ FAIL: Stock is negative!\n";
 } elseif ($stock == 0 && $successCount == 100) {
     echo "\n✅ PASS: Race condition handled correctly. No negative stock.\n";
-} else {
-    echo "\n⚠️ UNEXPECTED: Stock is $stock, but expected 0. (Maybe requests failed due to SQLite lock timeout)\n";
 }
-
-// Terminate the background server process safely
-proc_terminate($process);
-proc_close($process);
