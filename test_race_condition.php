@@ -12,7 +12,7 @@ echo "Resetting database...\n";
 shell_exec('php setup.php');
 
 $totalRequests = 150;
-$url = 'http://localhost:8000/api/orders';
+$url = 'http://127.0.0.1:8000/api/orders';
 $data = json_encode(['product_id' => 1, 'quantity' => 1]);
 
 echo "Starting local PHP server for testing...\n";
@@ -21,7 +21,7 @@ $descriptorspec = [
    1 => ["pipe", "w"],
    2 => ["pipe", "w"]
 ];
-$process = proc_open('php -S localhost:8000 index.php', $descriptorspec, $pipes);
+$process = proc_open('php -S 127.0.0.1:8000 index.php', $descriptorspec, $pipes);
 if (!is_resource($process)) {
     die("Failed to start PHP server\n");
 }
