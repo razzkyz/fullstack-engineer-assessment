@@ -12,15 +12,32 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $uri    = $_SERVER['REQUEST_URI'] ?? '/';
 
 // Routing sederhana
-if ($method === 'POST' && strpos($uri, '/api/orders') !== false) {
+if ($method === 'GET' && strpos($uri, '/api/products') !== false) {
+    handleGetProducts();
+} elseif ($method === 'POST' && strpos($uri, '/api/orders') !== false) {
     handleCreateOrder();
 } else {
     sendResponse(404, ['error' => 'Endpoint tidak ditemukan']);
 }
 
+// GET /api/products - ambil daftar semua produk beserta sisa stok
+function handleGetProducts() {
+    $pdo = new PDO('sqlite:' . __DIR__ . '/store.sqlite', null, null, [
+        PDO::ATTR_TIMEOUT => 5
+    ]);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+    $stmt     = $pdo->query("SELECT id, name, price, stock FROM products");
+    $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    sendResponse(200, ['products' => $products]);
+}
+
+// POST /api/orders - buat order baru (dipakai saat flash sale)
 function handleCreateOrder() {
     $input = file_get_contents('php://input');
     $data  = json_decode($input, true);
+
 
     // Validasi input
     if (empty($data['product_id']) || empty($data['quantity'])) {
