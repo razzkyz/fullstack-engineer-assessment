@@ -1,92 +1,89 @@
 <?php
-/**
- * Functional test to simulate a race condition during a flash sale.
- * We will fire N concurrent requests to buy 1 item each.
- * The database only has 100 items. If we fire 150 requests concurrently,
- * exactly 100 should succeed, and exactly 50 should fail.
- * The inventory should not be negative.
- */
+// Test race condition untuk flash sale
+// Simulasi 150 order serentak, padahal stok cuma 100
+// Yang harusnya terjadi: 100 berhasil, 50 ditolak, stok akhir = 0
 
-// Reset database to ensure 100 stock
-echo "Resetting database...\n";
+// Reset dulu stok ke 100
+echo "Reset database...\n";
 shell_exec('php setup.php');
 
-$totalRequests = 150;
-$url = 'http://127.0.0.1:8000/api/orders';
-$data = json_encode(['product_id' => 1, 'quantity' => 1]);
+$total   = 150;
+$url     = 'http://127.0.0.1:8000/api/orders';
+$payload = json_encode(['product_id' => 1, 'quantity' => 1]);
 
-echo "Make sure you have started the PHP server in another terminal:\n";
+echo "Pastikan server sudah berjalan di terminal lain:\n";
 echo "php -S 127.0.0.1:8000 index.php\n\n";
 sleep(1);
 
-echo "Firing $totalRequests concurrent requests to $url in batches ...\n";
+echo "Mengirim $total request secara bersamaan...\n";
 
-$successCount = 0;
-$outOfStockCount = 0;
-$errorCount = 0;
+$sukses   = 0;
+$habis    = 0;
+$gagal    = 0;
 
+// Kirim request dalam batch 10 sekaligus
+// (PHP built-in server single-threaded, jadi dibatching biar tidak crash)
 $batchSize = 10;
-for ($b = 0; $b < $totalRequests; $b += $batchSize) {
-    $mh = curl_multi_init();
+
+for ($b = 0; $b < $total; $b += $batchSize) {
+    $mh      = curl_multi_init();
     $handles = [];
-    
+
     for ($i = 0; $i < $batchSize; $i++) {
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_POST, 1);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'Content-Type: application/json',
-            'Content-Length: ' . strlen($data)
+            'Content-Length: ' . strlen($payload)
         ]);
         curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        
+
         curl_multi_add_handle($mh, $ch);
         $handles[] = $ch;
     }
-    
+
+    // Tunggu semua request di batch ini selesai
     $running = null;
     do {
         curl_multi_exec($mh, $running);
         curl_multi_select($mh);
     } while ($running > 0);
-    
+
     foreach ($handles as $ch) {
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if ($code == 201) {
-            $successCount++;
+            $sukses++;
         } elseif ($code == 409) {
-            $outOfStockCount++;
+            $habis++;
         } else {
-            $errorCount++;
+            $gagal++;
         }
         curl_multi_remove_handle($mh, $ch);
     }
+
     curl_multi_close($mh);
 }
 
-echo "\n--- Test Results ---\n";
-echo "Total Requests Sent: $totalRequests\n";
-echo "Successful Orders (201): $successCount\n";
-echo "Out of Stock Rejections (409): $outOfStockCount\n";
-echo "Other Errors: $errorCount\n";
+echo "\n=== Hasil Test ===\n";
+echo "Total request  : $total\n";
+echo "Berhasil (201) : $sukses\n";
+echo "Stok habis (409): $habis\n";
+echo "Error lain     : $gagal\n";
 
-// Verify DB
-$dbFile = __DIR__ . '/store.sqlite';
-$pdo = new PDO('sqlite:' . $dbFile);
-$stmt = $pdo->query("SELECT stock FROM products WHERE id = 1");
-$stock = $stmt->fetchColumn();
+// Cek langsung ke database
+$pdo    = new PDO('sqlite:' . __DIR__ . '/store.sqlite');
+$stock  = $pdo->query("SELECT stock FROM products WHERE id = 1")->fetchColumn();
+$orders = $pdo->query("SELECT COUNT(*) FROM orders")->fetchColumn();
 
-$stmt = $pdo->query("SELECT COUNT(*) FROM orders");
-$orderCount = $stmt->fetchColumn();
-
-echo "\n--- Database Verification ---\n";
-echo "Final Stock: $stock\n";
-echo "Total Orders Created: $orderCount\n";
+echo "\n=== Cek Database ===\n";
+echo "Sisa stok      : $stock\n";
+echo "Total order    : $orders\n";
 
 if ($stock < 0) {
-    echo "\n❌ FAIL: Stock is negative!\n";
-} elseif ($stock == 0 && $successCount == 100) {
-    echo "\n✅ PASS: Race condition handled correctly. No negative stock.\n";
+    echo "\nFAIL: stok negatif, ada race condition yang lolos!\n";
+} elseif ($stock == 0 && $sukses == 100) {
+    echo "\nPASS: race condition berhasil ditangani, stok tidak negatif.\n";
 }

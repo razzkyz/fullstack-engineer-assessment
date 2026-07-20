@@ -1,6 +1,10 @@
 <?php
+// Setup database SQLite untuk keperluan testing
+// Jalankan script ini dulu sebelum menjalankan API
+
 $dbFile = __DIR__ . '/store.sqlite';
 
+// Hapus DB lama kalau ada, biar mulai fresh
 if (file_exists($dbFile)) {
     unlink($dbFile);
 }
@@ -8,36 +12,36 @@ if (file_exists($dbFile)) {
 $pdo = new PDO('sqlite:' . $dbFile);
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-// Create products table
+// Tabel produk
 $pdo->exec("CREATE TABLE IF NOT EXISTS products (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    price REAL NOT NULL,
-    stock INTEGER NOT NULL
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    name    TEXT NOT NULL,
+    price   REAL NOT NULL,
+    stock   INTEGER NOT NULL
 )");
 
-// Create orders table
+// Tabel order
 $pdo->exec("CREATE TABLE IF NOT EXISTS orders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 )");
 
-// Create order_items table
+// Tabel item dalam order
 $pdo->exec("CREATE TABLE IF NOT EXISTS order_items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    order_id INTEGER NOT NULL,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id   INTEGER NOT NULL,
     product_id INTEGER NOT NULL,
-    quantity INTEGER NOT NULL,
-    FOREIGN KEY (order_id) REFERENCES orders(id),
+    quantity   INTEGER NOT NULL,
+    FOREIGN KEY (order_id)   REFERENCES orders(id),
     FOREIGN KEY (product_id) REFERENCES products(id)
 )");
 
-// Insert a test product
+// Masukkan 1 produk untuk flash sale dengan stok 100
 $stmt = $pdo->prepare("INSERT INTO products (name, price, stock) VALUES (:name, :price, :stock)");
 $stmt->execute([
-    ':name' => 'Flash Sale Item',
+    ':name'  => 'Flash Sale Item',
     ':price' => 10.00,
     ':stock' => 100
 ]);
 
-echo "Database initialized successfully.\n";
+echo "Database siap, stok produk: 100\n";

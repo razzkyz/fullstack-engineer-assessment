@@ -1,4 +1,8 @@
 <?php
+// Grid peta permainan
+// # = tembok/penghalang
+// . = jalan bisa dilewati
+// X = posisi awal pemain
 
 $grid = [
     "########",
@@ -11,10 +15,11 @@ $grid = [
 
 $rows = count($grid);
 $cols = strlen($grid[0]);
+
 $startX = -1;
 $startY = -1;
 
-// Find starting position 'X'
+// Cari posisi awal pemain (X)
 for ($i = 0; $i < $rows; $i++) {
     for ($j = 0; $j < $cols; $j++) {
         if ($grid[$i][$j] === 'X') {
@@ -26,82 +31,70 @@ for ($i = 0; $i < $rows; $i++) {
 }
 
 if ($startX === -1) {
-    die("Starting position 'X' not found.\n");
+    die("Posisi awal 'X' tidak ditemukan di grid.\n");
 }
 
-$probableLocations = [];
+$found = [];
 
-// A steps North (y decreases)
-// B steps East (x increases)
-// C steps South (y increases)
-
-// We iterate through all possible valid combinations of A, B, C > 0
+// Coba semua kemungkinan gerakan: North A langkah, East B langkah, South C langkah
+// A, B, C harus >= 1
 $maxSteps = max($rows, $cols);
 
 for ($A = 1; $A <= $maxSteps; $A++) {
     for ($B = 1; $B <= $maxSteps; $B++) {
         for ($C = 1; $C <= $maxSteps; $C++) {
-            
-            $valid = true;
-            $currX = $startX;
-            $currY = $startY;
 
-            // Move North A steps
-            for ($step = 0; $step < $A; $step++) {
-                $currY--;
-                if ($currY < 0 || $grid[$currY][$currX] === '#') {
-                    $valid = false;
+            $ok = true;
+            $x  = $startX;
+            $y  = $startY;
+
+            // Gerak ke Utara sebanyak A langkah
+            for ($s = 0; $s < $A; $s++) {
+                $y--;
+                if ($y < 0 || $grid[$y][$x] === '#') {
+                    $ok = false;
+                    break;
+                }
+            }
+            if (!$ok) continue;
+
+            // Gerak ke Timur sebanyak B langkah
+            for ($s = 0; $s < $B; $s++) {
+                $x++;
+                if ($x >= $cols || $grid[$y][$x] === '#') {
+                    $ok = false;
+                    break;
+                }
+            }
+            if (!$ok) continue;
+
+            // Gerak ke Selatan sebanyak C langkah
+            for ($s = 0; $s < $C; $s++) {
+                $y++;
+                if ($y >= $rows || $grid[$y][$x] === '#') {
+                    $ok = false;
                     break;
                 }
             }
 
-            if (!$valid) continue;
-
-            // Move East B steps
-            for ($step = 0; $step < $B; $step++) {
-                $currX++;
-                if ($currX >= $cols || $grid[$currY][$currX] === '#') {
-                    $valid = false;
-                    break;
-                }
-            }
-
-            if (!$valid) continue;
-
-            // Move South C steps
-            for ($step = 0; $step < $C; $step++) {
-                $currY++;
-                if ($currY >= $rows || $grid[$currY][$currX] === '#') {
-                    $valid = false;
-                    break;
-                }
-            }
-
-            if ($valid) {
-                // Ensure it lands on a clear path or 'X'
-                if ($grid[$currY][$currX] === '.' || $grid[$currY][$currX] === 'X') {
-                    $key = "$currX,$currY";
-                    $probableLocations[$key] = ['x' => $currX, 'y' => $currY];
-                }
+            // Kalau semua langkah valid dan posisi akhir adalah jalan terbuka
+            if ($ok && ($grid[$y][$x] === '.' || $grid[$y][$x] === 'X')) {
+                $found["$x,$y"] = ['x' => $x, 'y' => $y];
             }
         }
     }
 }
 
-echo "Probable Item Locations:\n";
-foreach ($probableLocations as $loc) {
+echo "Kemungkinan lokasi item tersembunyi:\n";
+foreach ($found as $loc) {
     echo "- (" . $loc['x'] . ", " . $loc['y'] . ")\n";
 }
 
-echo "\nGrid with probable locations marked as '$':\n";
+// Tampilkan grid dengan lokasi yang mungkin ditandai '$'
+echo "\nPeta (lokasi kemungkinan ditandai '\$'):\n";
 for ($i = 0; $i < $rows; $i++) {
     for ($j = 0; $j < $cols; $j++) {
-        $key = "$j,$i";
-        if (isset($probableLocations[$key])) {
-            echo '$';
-        } else {
-            echo $grid[$i][$j];
-        }
+        echo isset($found["$j,$i"]) ? '$' : $grid[$i][$j];
     }
     echo "\n";
 }
